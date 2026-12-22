@@ -75,6 +75,11 @@ button:focus-visible {
   line-height: 1.15;
 }
 
+/* Between calls the big button scrolls away, leaving room to read the last transcript. */
+[data-screen='start'] main {
+  position: static;
+}
+
 [data-screen='start'] #main {
   min-height: 45vh;
 }

@@ -118,7 +118,7 @@ function finishCall(reason) {
   audio = null
   wakeLock?.release()
   wakeLock = null
-  $('transcript').replaceChildren()
+  // The transcript stays on screen until the next call starts.
   showStart(text.ended[reason] ?? text.ended.lost)
 }
 
