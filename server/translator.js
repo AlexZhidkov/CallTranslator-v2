@@ -5,6 +5,9 @@ const SILENCE = Buffer.alloc(3200) // 100 ms of 16-bit mono at 16 kHz
 const SILENCE_AFTER_MS = 300
 const MAX_WAITING_CHUNKS = 50 // 5 seconds of speech kept while Gemini connects
 const HEALTHY_AFTER_MS = 30_000
+const QUIET_LEVEL = 150 // out of 32767
+const LONGEST_PAUSE_MS = 500
+const VOICE_BYTES_PER_MS = 48 // 16-bit mono at 24 kHz
 
 // Translates one side's speech into the other side's language, for as long as a call lasts.
 export class Translator {
@@ -20,6 +23,7 @@ export class Translator {
   #silenceTimer
   #retryTimer
   #failures = 0 // in a row
+  #quietMs = Infinity // since Gemini last sent something audible
   #stopped = false
 
   // handlers: onAudio(pcm), onHeard(text), onTranslated(text), onTurnEnd(),
@@ -136,9 +140,18 @@ export class Translator {
     if (inputTranscription?.text) this.#handlers.onHeard(inputTranscription.text)
     if (outputTranscription?.text) this.#handlers.onTranslated(outputTranscription.text)
     for (const { inlineData } of modelTurn?.parts ?? []) {
-      if (inlineData?.data) this.#handlers.onAudio(Buffer.from(inlineData.data, 'base64'))
+      if (!inlineData?.data) continue
+      const pcm = Buffer.from(inlineData.data, 'base64')
+      if (this.#worthPlaying(pcm)) this.#handlers.onAudio(pcm)
     }
     if (turnComplete) this.#handlers.onTurnEnd()
+  }
+
+  // Gemini streams silence between sentences. Passing it on would look like an endless
+  // translation, and the listener's microphone is paused while a translation plays.
+  #worthPlaying(pcm) {
+    this.#quietMs = isQuiet(pcm) ? this.#quietMs + pcm.length / VOICE_BYTES_PER_MS : 0
+    return this.#quietMs <= LONGEST_PAUSE_MS
   }
 
   // Gemini drops a connection that hears nothing for two minutes, and needs a
@@ -156,6 +169,13 @@ export class Translator {
       },
     })
   }
+}
+
+function isQuiet(pcm) {
+  for (let i = 0; i + 1 < pcm.length; i += 2) {
+    if (Math.abs(pcm.readInt16LE(i)) > QUIET_LEVEL) return false
+  }
+  return true
 }
 
 function send(socket, message) {

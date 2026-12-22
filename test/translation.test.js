@@ -128,3 +128,28 @@ test('a pause in speech starts a new message', async (t) => {
     ['First thought.', 'Second thought.'],
   )
 })
+
+// Gemini sends sound without a break, in 250 ms pieces, and it is silent between sentences.
+const sound = (level) => Buffer.from(new Int16Array(6000).fill(level).buffer)
+
+test('silence between translations is not sent to the listener', async (t) => {
+  const app = await startApp(t)
+  const { en } = await app.startCall()
+  const intoEnglish = await app.gemini.into('en')
+  for (let i = 0; i < 10; i++) intoEnglish.say(sound(i % 2 ? 0 : 50))
+  intoEnglish.say(sound(3000))
+  for (let i = 0; i < 10; i++) intoEnglish.say(sound(0))
+  intoEnglish.translatedText('Hello')
+  await waitFor(() => en.transcript().length, 'everything before the text')
+  assert.equal(en.audio[0].readInt16LE(0), 3000)
+  assert.ok(en.audio.length <= 3, `${en.audio.length} pieces were sent`)
+})
+
+test('short pauses inside a translation are kept', async (t) => {
+  const app = await startApp(t)
+  const { en } = await app.startCall()
+  const intoEnglish = await app.gemini.into('en')
+  for (const level of [3000, 0, 4000]) intoEnglish.say(sound(level))
+  await waitFor(() => en.audio.length === 3, 'both words and the pause')
+  assert.deepEqual(en.audio.map((pcm) => pcm.readInt16LE(0)), [3000, 0, 4000])
+})
