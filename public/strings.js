@@ -14,8 +14,6 @@ export const STRINGS = {
     noTranslation: 'Перевод пока не работает. Подождите…',
     keepOpen: 'Во время разговора не закрывайте и не сворачивайте эту страницу.',
     end: 'Закончить разговор',
-    mine: 'Вы',
-    theirs: 'Собеседник',
     noLink: 'Откройте приложение по вашей личной ссылке.',
     micBlocked: 'Телефон не разрешает использовать микрофон.',
     micBlockedHint:
@@ -50,8 +48,6 @@ export const STRINGS = {
     noTranslation: 'Translation isn’t working right now. Please wait…',
     keepOpen: 'Keep this page open and on screen during the call.',
     end: 'End call',
-    mine: 'You',
-    theirs: 'Them',
     noLink: 'Open the app using your private link.',
     micBlocked: 'This phone isn’t allowing the microphone.',
     micBlockedHint:

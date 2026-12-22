@@ -151,11 +151,6 @@ button:focus-visible {
   font-size: 1.25rem;
 }
 
-#transcript b {
-  display: block;
-  font-size: 1rem;
-}
-
 /* Shown until the first message arrives, so that nothing moves when it does. */
 #transcript:empty::before {
   content: attr(data-empty);

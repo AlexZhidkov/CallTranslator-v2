@@ -199,12 +199,9 @@ function showMessage({ id, mine, text: words }) {
     item = document.createElement('li')
     item.id = `message-${id}`
     item.classList.toggle('mine', mine)
-    const who = document.createElement('b')
-    who.textContent = mine ? text.mine : text.theirs
-    item.append(who, document.createElement('span'))
     $('transcript').prepend(item) // newest on top
   }
-  item.lastChild.textContent = words
+  item.textContent = words
 }
 
 // ---- Events ----
