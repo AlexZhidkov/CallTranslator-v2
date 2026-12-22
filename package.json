@@ -1,0 +1,17 @@
+{
+  "name": "call-translator",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --env-file=.env --watch server/index.js",
+    "test": "node --test test/*.test.js",
+    "new-line": "node scripts/new-line.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

@@ -1,0 +1,152 @@
+:root {
+  --ink: #10201a;
+  --paper: #ffffff;
+  --green: #0b6b46;
+  --green-dark: #0b3d2e;
+  --red: #b3261e;
+  --amber: #8a5200;
+  --mine: #eef1ef;
+  --theirs: #d9f2e5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1.375rem/1.4 system-ui, sans-serif;
+}
+
+main {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  background: var(--paper);
+  border-bottom: 2px solid var(--mine);
+}
+
+p {
+  margin: 0;
+  text-align: center;
+}
+
+#status {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+#status:empty,
+#hint:empty {
+  display: none;
+}
+
+button {
+  min-height: 3.5rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 1rem;
+  font: inherit;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 4px solid #1a5fd0;
+  outline-offset: 3px;
+}
+
+#main {
+  min-height: 9rem;
+  color: #fff;
+  background: var(--green);
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+
+[data-screen='start'] #main {
+  min-height: 45vh;
+}
+
+#main:disabled {
+  color: var(--ink);
+  background: var(--mine);
+}
+
+#main.speaking {
+  background: var(--red);
+}
+
+#end {
+  color: var(--red);
+  background: var(--paper);
+  border: 3px solid var(--red);
+}
+
+#modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+#modes button {
+  color: var(--ink);
+  background: var(--mine);
+  font-size: 1.125rem;
+}
+
+#modes button[aria-pressed='true'] {
+  color: #fff;
+  background: var(--green-dark);
+}
+
+[data-mood='talk'] #status {
+  color: var(--green);
+}
+
+[data-mood='listen'] #status {
+  color: #1a4fa8;
+}
+
+[data-mood='trouble'] #status {
+  color: var(--amber);
+}
+
+#transcript {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  list-style: none;
+}
+
+#transcript li {
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: var(--theirs);
+  font-size: 1.625rem;
+  overflow-wrap: anywhere;
+}
+
+#transcript li.mine {
+  margin-left: 2.5rem;
+  background: var(--mine);
+  font-size: 1.25rem;
+}
+
+#transcript b {
+  display: block;
+  font-size: 1rem;
+}

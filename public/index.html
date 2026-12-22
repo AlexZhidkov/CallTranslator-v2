@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0b3d2e" />
+    <title>Звонок · Call</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-screen="start">
+    <main>
+      <p id="status" role="status"></p>
+      <p id="hint"></p>
+      <button id="main" type="button"></button>
+      <button id="end" type="button"></button>
+      <div id="modes" role="group" hidden>
+        <button type="button" data-mode="hands-free"></button>
+        <button type="button" data-mode="press-to-talk"></button>
+      </div>
+    </main>
+    <ol id="transcript" reversed></ol>
+  </body>
+</html>
