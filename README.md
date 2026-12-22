@@ -34,10 +34,10 @@ Open the two links in two separate browser profiles. Use headphones, or the two 
 
 ## Deploying to Cloud Run
 
-Choose a project with billing enabled and a [region](https://cloud.google.com/run/docs/locations):
+Choose a project with billing enabled and a [region](https://cloud.google.com/run/docs/locations) where [Gemini is available](https://ai.google.dev/gemini-api/docs/available-regions):
 
 ```bash
-export PROJECT=your-project-id REGION=europe-north1
+export PROJECT=your-project-id REGION=asia-southeast1
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
   artifactregistry.googleapis.com secretmanager.googleapis.com --project $PROJECT
 ```
@@ -58,6 +58,14 @@ for SECRET in gemini-api-key lines; do
     --member "serviceAccount:call-translator@$PROJECT.iam.gserviceaccount.com" \
     --role roles/secretmanager.secretAccessor
 done
+```
+
+Let Google's build service build the app:
+
+```bash
+NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding $PROJECT --condition=None \
+  --member "serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" --role roles/run.builder
 ```
 
 Deploy. Run this again after any change:
