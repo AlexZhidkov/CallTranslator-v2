@@ -13,6 +13,7 @@ export class Translator {
   #language
   #handlers
   #current = null // the connection that receives speech
+  #pending = null // the connection being set up
   #open = new Set() // every connection not yet closed
   #waiting = [] // speech that arrived with no connection ready
   #lastSpeechAt = 0
@@ -53,11 +54,18 @@ export class Translator {
   }
 
   #connect() {
+    if (this.#pending) return
     const { url, apiKey, model } = this.#settings
     const socket = new WebSocket(`${url}?key=${encodeURIComponent(apiKey)}`)
     let readyAt = null
+    let problem = ''
+    this.#pending = socket
+    const setupTimer = setTimeout(() => {
+      problem = 'setup timed out'
+      socket.terminate()
+    }, this.#limits.setupMs)
     this.#open.add(socket)
-    socket.on('error', () => {}) // always followed by 'close'
+    socket.on('error', (error) => (problem ||= error.message)) // always followed by 'close'
     socket.on('open', () =>
       send(socket, {
         setup: {
@@ -79,6 +87,7 @@ export class Translator {
       const message = JSON.parse(data)
       if (message.setupComplete) {
         readyAt = Date.now()
+        clearTimeout(setupTimer)
         this.#use(socket)
       }
       if (message.serverContent) {
@@ -89,13 +98,15 @@ export class Translator {
     })
     socket.on('close', (code, reason) => {
       this.#open.delete(socket)
+      clearTimeout(setupTimer)
+      if (this.#pending === socket) this.#pending = null
       if (this.#stopped) return
       const replaced = readyAt && this.#current !== socket
       if (replaced) return
-      this.#handlers.log({ event: 'gemini-closed', code, reason: String(reason) })
+      this.#handlers.log({ event: 'gemini-closed', code, reason: String(reason) || problem })
       if (readyAt && Date.now() - readyAt > HEALTHY_AFTER_MS) this.#failures = 0
       if (this.#current === socket) this.#current = null
-      if (!this.#current) this.#retry()
+      if (!this.#current && !this.#pending) this.#retry()
     })
   }
 
@@ -111,6 +122,7 @@ export class Translator {
   #use(socket) {
     const old = this.#current
     this.#current = socket
+    this.#pending = null
     if (old) {
       // Let the old connection finish its sentence before closing it.
       send(old, { realtimeInput: { audioStreamEnd: true } })

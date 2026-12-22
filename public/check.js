@@ -6,6 +6,7 @@ const CHUNK = new Uint8Array(3200) // 100 ms of microphone audio
 
 $('main').addEventListener('click', () => {
   $('main').hidden = true
+  navigator.wakeLock?.request('screen').catch(() => {})
   $('status').textContent = 'Соединяем…'
   const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/check`)
   socket.binaryType = 'arraybuffer'

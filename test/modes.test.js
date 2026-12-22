@@ -81,3 +81,17 @@ test('switching to press-to-talk mid-sentence stops listening', async (t) => {
   await sleep(30)
   assert.equal(intoEnglish.heard(44), false)
 })
+
+test('choosing the current mode again does not cut off whoever is speaking', async (t) => {
+  const app = await startApp(t)
+  const { ru, en } = await app.startCall(PRESS)
+  const intoEnglish = await app.gemini.into('en')
+  ru.send({ type: 'speak' })
+  ru.speak(11)
+  await waitFor(() => intoEnglish.heard(11), 'speech')
+  const before = ru.all('mode').length
+  en.send({ type: 'mode', mode: 'press-to-talk' })
+  await waitFor(() => ru.all('mode').length > before, 'the mode message')
+  ru.speak(22)
+  await waitFor(() => intoEnglish.heard(22), 'speech after the same mode was chosen')
+})

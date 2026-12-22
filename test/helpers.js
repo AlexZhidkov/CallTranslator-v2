@@ -29,6 +29,7 @@ async function startFakeGemini() {
   const fake = {
     connections: [],
     refusing: false,
+    ignoring: false, // accepts connections but never becomes ready
     url: `ws://127.0.0.1:${wss.address().port}`,
     open: () => fake.connections.filter((c) => c.socket.readyState === WebSocket.OPEN),
     // The connection translating INTO the given language.
@@ -72,6 +73,7 @@ async function startFakeGemini() {
         connection.setup = message.setup
         connection.language =
           message.setup.generationConfig.translationConfig.targetLanguageCode
+        if (fake.ignoring) return
         connection.ready = true
         connection.send({ setupComplete: {} })
       }
@@ -120,7 +122,7 @@ function openPhone(url) {
 }
 
 // Starts the real server against the fake Gemini. Cleans up when the test ends.
-export async function startApp(t, limits = {}) {
+export async function startApp(t, limits = {}, env = {}) {
   const gemini = await startFakeGemini()
   const logs = []
   const config = loadConfig({
@@ -130,6 +132,7 @@ export async function startApp(t, limits = {}) {
       Object.entries(LINKS).map(([name, { ru, en }]) => ({ name, ru, en })),
     ),
     PORT: '0',
+    ...env,
   })
   Object.assign(config.limits, { rejectDelayMs: 5, retryDelayMs: 5 }, limits)
   const server = await startServer(config, { log: (entry) => logs.push(entry) })

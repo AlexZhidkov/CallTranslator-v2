@@ -98,3 +98,38 @@ test('logs explain the call without speech, transcripts or secrets', async (t) =
     assert.equal(text.includes(hidden), false, `logs contain "${hidden}"`)
   }
 })
+
+test('a Gemini connection that never becomes ready counts as a failure', async (t) => {
+  const app = await startApp(t, { setupMs: 20 })
+  app.gemini.ignoring = true
+  const { ru } = await app.startCall()
+  await ru.receives('translation', (m) => m.working === false)
+  assert.equal((await ru.receives('ended')).reason, 'translation-failed')
+})
+
+test('repeated disconnect notices do not pile up connections', async (t) => {
+  const app = await startApp(t, { drainMs: 20 })
+  await app.startCall()
+  await app.gemini.into('ru')
+  const old = await app.gemini.into('en')
+  old.send({ goAway: { timeLeft: '50s' } })
+  old.send({ goAway: { timeLeft: '40s' } })
+  old.socket.close(1011)
+  await sleep(150)
+  assert.equal(app.gemini.open().length, 2)
+  assert.equal(app.gemini.connections.length, 3)
+})
+
+test('logs say why Gemini could not be reached', async (t) => {
+  const { createServer } = await import('node:http')
+  const refusing = createServer().on('upgrade', (_, socket) =>
+    socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'),
+  )
+  await new Promise((resolve) => refusing.listen(0, '127.0.0.1', resolve))
+  t.after(() => refusing.close())
+  const app = await startApp(t, {}, { GEMINI_URL: `ws://127.0.0.1:${refusing.address().port}` })
+  await app.startCall()
+  const entry = await waitFor(() => app.logs.find((e) => e.event === 'gemini-closed'), 'the log')
+  assert.match(entry.reason, /403/)
+  assert.equal(JSON.stringify(app.logs).includes('test-gemini-key'), false)
+})

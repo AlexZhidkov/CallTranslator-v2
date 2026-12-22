@@ -1,10 +1,12 @@
-import { Audio } from './audio.js'
+import { PhoneAudio } from './audio.js'
 import { Connection } from './connection.js'
 import { guessSide, readSecret } from './link.js'
 import { STRINGS } from './strings.js'
 
 const $ = (id) => document.getElementById(id)
 const secret = readSecret()
+const phoneId = crypto.randomUUID() // tells this page apart from another phone on the same side
+const LAST_WORDS_MS = 300 // the microphone runs a little behind the speaker
 
 let side = guessSide(secret)
 let text = STRINGS[side]
@@ -16,7 +18,9 @@ let wakeLock = null
 let state = 'start' // start, connecting, waiting, active, reconnecting (the other side), lost (us)
 let mode = 'hands-free'
 let speaking = false // in press-to-talk
-let translating = true
+let finishing = null // timer that lets the last words through after 'Done'
+let chimeWhenJoined = false
+let translationWorking = true
 
 const inCall = () => state !== 'start'
 
@@ -24,25 +28,24 @@ const inCall = () => state !== 'start'
 
 async function startCall() {
   setState('connecting')
-  translating = true
-  speaking = false
+  translationWorking = true
+  chimeWhenJoined = false
+  stopSpeaking()
   try {
-    audio = await Audio.open(sendSpeech)
+    audio = await PhoneAudio.open(sendSpeech)
   } catch (error) {
-    const blocked = error.name === 'NotAllowedError'
-    return showStart(
-      blocked ? text.micBlocked : text.micMissing,
-      blocked ? text.micBlockedHint : '',
-    )
+    if (error.name === 'NotAllowedError') return showStart(text.micBlocked, text.micBlockedHint)
+    const noMicrophone = ['NotFoundError', 'NotReadableError'].includes(error.name)
+    return showStart(noMicrophone ? text.micMissing : text.ended.lost)
   }
   $('transcript').replaceChildren()
   keepAwake()
   connection = new Connection({
-    joinMessage: () => ({ secret, mode: localStorage.getItem('mode') }),
+    joinMessage: () => ({ secret, phone: phoneId, mode: localStorage.getItem('mode') }),
     onMessage: receive,
     onAudio: (pcm) => audio.play(pcm),
     onLost: () => {
-      speaking = false
+      stopSpeaking()
       setState('lost')
     },
     onGaveUp: () => finishCall('lost'),
@@ -51,8 +54,28 @@ async function startCall() {
 
 function sendSpeech(pcm) {
   if (state !== 'active' || audio?.playing) return
-  if (mode === 'press-to-talk' && !speaking) return
+  if (mode === 'press-to-talk' && !speaking && !finishing) return
   connection.sendAudio(pcm)
+}
+
+function toggleSpeaking() {
+  if (speaking) {
+    speaking = false
+    finishing = setTimeout(() => {
+      finishing = null
+      connection?.send({ type: 'stop' })
+    }, LAST_WORDS_MS)
+  } else {
+    stopSpeaking()
+    speaking = true
+    connection.send({ type: 'speak' })
+  }
+}
+
+function stopSpeaking() {
+  speaking = false
+  clearTimeout(finishing)
+  finishing = null
 }
 
 function receive(message) {
@@ -61,21 +84,25 @@ function receive(message) {
       useSide(message.side)
       $('transcript').replaceChildren()
       message.transcript.forEach(showMessage)
-      translating = true
+      translationWorking = true
       break
     case 'state':
-      if (state === 'waiting' && message.state === 'active') audio.chime()
+      if (message.state === 'waiting') chimeWhenJoined = true
+      if (message.state === 'active' && chimeWhenJoined) {
+        chimeWhenJoined = false
+        audio.chime()
+      }
       setState(message.state)
       break
     case 'mode':
-      if (mode !== message.mode) speaking = false
+      if (mode !== message.mode) stopSpeaking()
       mode = message.mode
       break
     case 'transcript':
       showMessage(message.message)
       break
     case 'translation':
-      translating = message.working
+      translationWorking = message.working
       break
     case 'ended':
       return finishCall(message.reason)
@@ -84,6 +111,7 @@ function receive(message) {
 }
 
 function finishCall(reason) {
+  stopSpeaking()
   connection?.close()
   connection = null
   audio?.close()
@@ -124,10 +152,10 @@ function useSide(next) {
 function describe() {
   if (state === 'start') return [notice, noticeHint, '']
   if (state === 'connecting') return [text.connecting, '', '']
-  if (state === 'waiting') return [text.waiting, `${text.waitingHint} ${text.keepOpen}`, '']
+  if (state === 'waiting') return [text.waiting, text.waitingHint, '']
   if (state === 'lost') return [text.reconnecting, '', 'trouble']
   if (state === 'reconnecting') return [text.otherReconnecting, '', 'trouble']
-  if (!translating) return [text.noTranslation, '', 'trouble']
+  if (!translationWorking) return [text.noTranslation, '', 'trouble']
   if (audio?.playing) return [text.listen, '', 'listen']
   if (mode === 'press-to-talk' && !speaking) return [text.ready, '', '']
   return [text.talk, '', 'talk']
@@ -144,12 +172,14 @@ function render() {
 
   const main = $('main')
   main.hidden = !secret || (inCall() && !pressToTalk)
-  main.disabled = pressToTalk && !speaking && (audio.playing || !translating)
+  main.disabled = pressToTalk && !speaking && (audio.playing || !translationWorking)
   main.classList.toggle('speaking', pressToTalk && speaking)
   setText(main, !inCall() ? text.call : speaking ? text.finished : text.pressToTalk)
 
   $('end').hidden = !inCall() || state === 'connecting'
   setText($('end'), text.end)
+
+  $('transcript').dataset.empty = inCall() ? text.keepOpen : ''
 
   $('modes').hidden = side !== 'en' || !['active', 'waiting'].includes(state)
   for (const button of $('modes').children) {
@@ -181,8 +211,7 @@ function showMessage({ id, mine, text: words }) {
 
 $('main').addEventListener('click', () => {
   if (!inCall()) return startCall()
-  speaking = !speaking
-  connection.send({ type: speaking ? 'speak' : 'stop' })
+  toggleSpeaking()
   render()
 })
 

@@ -1,9 +1,8 @@
+import { otherSide, SIDES } from './sides.js'
 import { Transcript } from './transcript.js'
 import { Translator } from './translator.js'
 
-const SIDES = ['ru', 'en']
 const MODES = ['hands-free', 'press-to-talk']
-export const otherSide = (side) => (side === 'ru' ? 'en' : 'ru')
 
 // One call on one line. It exists from the first side joining until it ends.
 export class Call {
@@ -15,10 +14,11 @@ export class Call {
   #mode = 'hands-free'
   #speaking = { ru: false, en: false } // only matters in press-to-talk
   #phones = { ru: null, en: null }
+  #holders = { ru: null, en: null } // id of the last phone on each side, even if it dropped
   #transcripts
   #translators = {} // by the side that is speaking
   #interrupted = new Set() // speakers whose translation is not working
-  #timers = {} // each one ends the call, named by the reason it gives
+  #timers = {} // each one ends the call
 
   constructor({ gemini, limits, onEnd, log }) {
     this.#gemini = gemini
@@ -32,15 +32,18 @@ export class Call {
           onChange: (message) => this.#phones[side]?.send({ type: 'transcript', message }),
         }),
     )
-    this.#endAfter(limits.waitingMs, 'waited-too-long')
+    this.#endAfter(limits.waitingMs, 'waited-too-long', 'waiting')
   }
 
   // preferredMode is the mode last used on the phone that is joining.
-  join(side, phone, preferredMode) {
+  // resume means it is retrying by itself, so it must not displace a newer phone.
+  join(side, phone, { phoneId, preferredMode, resume }) {
+    if (resume && this.#holders[side] !== phoneId) return phone.end('moved')
     this.#phones[side]?.end('moved')
     this.#phones[side] = phone
+    this.#holders[side] = phoneId
     this.#speaking[side] = false
-    if (this.#phones[otherSide(side)]) this.#cancelEnd('other-left')
+    this.#cancelEnd(`rejoin-${side}`)
     phone.send({ type: 'welcome', side, transcript: this.#transcripts[side].messages })
     if (this.#state === 'waiting') this.#setMode(side, preferredMode)
     if (this.#state === 'waiting' && this.#phones[otherSide(side)]) this.#start()
@@ -58,7 +61,7 @@ export class Call {
     this.#log({ event: 'side-dropped', side })
     if (this.#state === 'waiting') return this.end('other-left')
     if (this.#speaking[side]) this.#stopSpeaking(side)
-    this.#endAfter(this.#limits.rejoinMs, 'other-left')
+    this.#endAfter(this.#limits.rejoinMs, 'other-left', `rejoin-${side}`)
     this.#sendState()
   }
 
@@ -98,9 +101,9 @@ export class Call {
 
   #start() {
     this.#state = 'active'
-    this.#cancelEnd('waited-too-long')
-    this.#endAfter(this.#limits.callMs, 'time-limit')
-    this.#endAfter(this.#limits.quietMs, 'quiet')
+    this.#cancelEnd('waiting')
+    this.#endAfter(this.#limits.callMs, 'time-limit', 'limit')
+    this.#endAfter(this.#limits.quietMs, 'quiet', 'quiet')
     this.#log({ event: 'call-started', mode: this.#mode })
     this.#translators = bySide((speaker) => this.#translate(speaker, otherSide(speaker)))
   }
@@ -141,18 +144,18 @@ export class Call {
     this.#translators[side]?.finishSentence()
   }
 
-  #endAfter(ms, reason) {
-    this.#cancelEnd(reason)
-    this.#timers[reason] = setTimeout(() => this.end(reason), ms)
+  #endAfter(ms, reason, timer) {
+    this.#cancelEnd(timer)
+    this.#timers[timer] = setTimeout(() => this.end(reason), ms)
   }
 
-  #cancelEnd(reason) {
-    clearTimeout(this.#timers[reason])
+  #cancelEnd(timer) {
+    clearTimeout(this.#timers[timer])
   }
 
   // Only the English side chooses the mode.
   #setMode(side, mode) {
-    if (side !== 'en' || !MODES.includes(mode)) return
+    if (side !== 'en' || !MODES.includes(mode) || mode === this.#mode) return
     this.#mode = mode
     this.#speaking = { ru: false, en: false }
   }

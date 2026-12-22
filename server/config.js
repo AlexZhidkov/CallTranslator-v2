@@ -1,3 +1,5 @@
+import { SIDES } from './sides.js'
+
 const SECONDS = 1000
 const MINUTES = 60 * SECONDS
 
@@ -25,6 +27,7 @@ export function loadConfig(env) {
       rejectDelayMs: 1 * SECONDS,
       heartbeatMs: 5 * SECONDS,
       messageGapMs: 2500,
+      setupMs: 10 * SECONDS,
       retryDelayMs: 500,
       retries: 5,
       drainMs: 5 * SECONDS,
@@ -53,7 +56,7 @@ function parseLines(text) {
   const secrets = new Set()
   for (const line of lines) {
     if (!line?.name) throw new Error('Every line in LINES needs a name')
-    for (const side of ['ru', 'en']) {
+    for (const side of SIDES) {
       const secret = line[side]
       if (typeof secret !== 'string' || secret.length < MIN_SECRET_LENGTH) {
         throw new Error(

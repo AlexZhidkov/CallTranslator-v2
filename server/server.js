@@ -4,13 +4,16 @@ import { WebSocketServer } from 'ws'
 import { Call } from './call.js'
 import { runCheck } from './check.js'
 import { createPage } from './page.js'
+import { SIDES } from './sides.js'
 
 const MAX_MESSAGE_BYTES = 64 * 1024
+const MAX_REJECT_DELAY_MS = 10_000
 
 export async function startServer(config, { log }) {
   const { limits } = config
   const links = indexLinks(config.lines)
   const calls = new Map() // by line name
+  let rejectingUntil = 0
 
   const http = createServer(createPage())
   const sockets = new WebSocketServer({ server: http, maxPayload: MAX_MESSAGE_BYTES })
@@ -28,10 +31,7 @@ export async function startServer(config, { log }) {
       const message = isBinary ? null : parseMessage(data)
       if (!message) return socket.close(1007)
       const link = message.type === 'join' && links.get(hash(message.secret))
-      if (!link) {
-        log({ event: 'link-rejected' })
-        return setTimeout(() => phone.end('bad-link'), limits.rejectDelayMs)
-      }
+      if (!link) return reject(phone)
       if (request.url === '/check') {
         const browser = request.headers['user-agent']
         const { line, side } = link
@@ -42,7 +42,16 @@ export async function startServer(config, { log }) {
     })
   })
 
-  function joinCall(socket, phone, { line, side }, { mode, resume }) {
+  // Wrong links wait in one queue, so guessing in parallel is no faster.
+  function reject(phone) {
+    log({ event: 'link-rejected' })
+    const now = Date.now()
+    const queued = Math.max(rejectingUntil, now) + limits.rejectDelayMs
+    rejectingUntil = Math.min(queued, now + MAX_REJECT_DELAY_MS)
+    setTimeout(() => phone.end('bad-link'), rejectingUntil - now)
+  }
+
+  function joinCall(socket, phone, { line, side }, { mode, phone: phoneId, resume }) {
     if (resume && !calls.has(line)) return phone.end('over')
     const call = calls.get(line) ?? startCall(line)
     socket.on('close', () => call.leave(side, phone))
@@ -53,7 +62,7 @@ export async function startServer(config, { log }) {
       if (!message) return socket.close(1007)
       call.receive(side, message)
     })
-    call.join(side, phone, mode)
+    call.join(side, phone, { phoneId, preferredMode: mode, resume })
   }
 
   function startCall(line) {
@@ -114,7 +123,7 @@ function keepAlive(socket, phone, intervalMs) {
 function indexLinks(lines) {
   const links = new Map()
   for (const line of lines) {
-    for (const side of ['ru', 'en']) links.set(hash(line[side]), { line: line.name, side })
+    for (const side of SIDES) links.set(hash(line[side]), { line: line.name, side })
   }
   return links
 }

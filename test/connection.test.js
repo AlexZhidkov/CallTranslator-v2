@@ -114,3 +114,35 @@ test('a connection that never shows a link is closed', async (t) => {
   const stranger = await app.connect()
   await waitFor(() => stranger.closed, 'the connection to close')
 })
+
+test('a dropped phone does not take the call back from the one that replaced it', async (t) => {
+  const app = await startApp(t)
+  const first = await app.join(LINKS.family.ru, { phone: 'first' })
+  const en = await app.join(LINKS.family.en, { phone: 'en' })
+  await en.isIn('active')
+  first.drop()
+  await en.isIn('reconnecting')
+  const second = await app.join(LINKS.family.ru, { phone: 'second' })
+  await second.isIn('active')
+
+  const retry = await app.join(LINKS.family.ru, { phone: 'first', resume: true })
+  assert.equal((await retry.receives('ended')).reason, 'moved')
+  assert.equal(second.last('ended'), undefined)
+
+  second.drop()
+  await en.isIn('reconnecting')
+  const back = await app.join(LINKS.family.ru, { phone: 'second', resume: true })
+  await back.isIn('active')
+})
+
+test('one side dropping does not give the other side more time to return', async (t) => {
+  const app = await startApp(t, { rejoinMs: 150 })
+  const { ru, en } = await app.startCall()
+  ru.drop()
+  const droppedAt = Date.now()
+  await en.isIn('reconnecting')
+  await sleep(100)
+  en.drop()
+  await waitFor(() => app.logs.some((e) => e.event === 'call-ended'), 'the call to end')
+  assert.ok(Date.now() - droppedAt < 230)
+})

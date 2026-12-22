@@ -4,14 +4,14 @@ const LEAD_SECONDS = 0.25 // a small reserve against uneven delivery
 const TAIL_SECONDS = 0.4 // echo still in the room after playback stops
 
 // The phone's microphone and loudspeaker. Must be opened from a button press.
-export class Audio {
+export class PhoneAudio {
   #stream
   #mic
   #speaker
   #playsUntil = 0
 
   static async open(onMicChunk) {
-    const audio = new Audio()
+    const audio = new PhoneAudio()
     // Created before asking for the microphone, while the button press still counts.
     audio.#speaker = new AudioContext({ sampleRate: VOICE_RATE })
     audio.#mic = new AudioContext({ sampleRate: MIC_RATE })

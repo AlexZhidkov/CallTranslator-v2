@@ -76,3 +76,13 @@ test('a phone that lost the call to another one can no longer affect it', async 
   assert.equal(en.last('ended'), undefined)
   assert.equal(secondRu.last('ended'), undefined)
 })
+
+test('repeated wrong links are answered more and more slowly', async (t) => {
+  const app = await startApp(t, { rejectDelayMs: 40 })
+  const startedAt = Date.now()
+  const guesses = await Promise.all([1, 2, 3, 4, 5].map((n) => app.join(`guess-${n}`.padEnd(43))))
+  const { ru } = await app.startCall()
+  assert.equal(ru.last('ended'), undefined)
+  await Promise.all(guesses.map((guess) => guess.receives('ended')))
+  assert.ok(Date.now() - startedAt >= 190)
+})
