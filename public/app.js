@@ -2,6 +2,7 @@ import { PhoneAudio } from './audio.js'
 import { Connection } from './connection.js'
 import { guessSide, readSecret } from './link.js'
 import { STRINGS } from './strings.js'
+import { Turns } from './turns.js'
 
 const $ = (id) => document.getElementById(id)
 const secret = readSecret()
@@ -20,6 +21,9 @@ let mode = 'hands-free'
 let speaking = false // in press-to-talk
 let finishing = null // timer that lets the last words through after 'Done'
 let chimeWhenJoined = false
+let turns = new Turns()
+let turn = 'free'
+let reported = 'idle' // what the other side was last told this side is doing
 let translationWorking = true
 
 const inCall = () => state !== 'start'
@@ -53,9 +57,24 @@ async function startCall() {
 }
 
 function sendSpeech(pcm) {
-  if (state !== 'active' || audio?.playing) return
-  if (mode === 'press-to-talk' && !speaking && !finishing) return
-  connection.sendAudio(pcm)
+  const micOn =
+    state === 'active' &&
+    !audio?.playing &&
+    (mode === 'hands-free' || speaking || finishing !== null)
+  showLevel(micOn ? turns.heardMic(pcm) : 0)
+  if (micOn) connection.sendAudio(pcm)
+}
+
+// Keeps the turn up to date and tells the other side what this side is doing.
+function updateTurn() {
+  if (state !== 'active') return
+  turn = turns.now({
+    playing: audio.playing,
+    holding: mode === 'press-to-talk' ? speaking : null,
+  })
+  const activity = { listen: 'listening', speaking: 'speaking' }[turn] ?? 'idle'
+  if (activity !== reported) connection.send({ type: 'activity', activity })
+  reported = activity
 }
 
 function toggleSpeaking() {
@@ -85,6 +104,11 @@ function receive(message) {
       $('transcript').replaceChildren()
       message.transcript.forEach(showMessage)
       translationWorking = true
+      turns = new Turns()
+      reported = 'idle'
+      break
+    case 'other':
+      turns.otherIs(message.activity)
       break
     case 'state':
       if (message.state === 'waiting') chimeWhenJoined = true
@@ -148,6 +172,8 @@ function useSide(next) {
   text = STRINGS[side]
 }
 
+const ICONS = { talk: '🎤', listen: '🔊', wait: '⏳', ready: '👉', trouble: '⚠️' }
+
 // What to say for the current situation: [status, hint, mood]
 function describe() {
   if (state === 'start') return [notice, noticeHint, '']
@@ -156,17 +182,22 @@ function describe() {
   if (state === 'lost') return [text.reconnecting, '', 'trouble']
   if (state === 'reconnecting') return [text.otherReconnecting, '', 'trouble']
   if (!translationWorking) return [text.noTranslation, '', 'trouble']
-  if (audio?.playing) return [text.listen, '', 'listen']
-  if (mode === 'press-to-talk' && !speaking) return [text.ready, '', '']
-  return [text.talk, '', 'talk']
+  if (turn === 'listen') return [text.listen, text.micOff, 'listen']
+  if (turn === 'other-speaking') return [text.wait, text.otherSpeaking, 'wait']
+  if (turn === 'other-listening') return [text.wait, text.otherListening, 'wait']
+  if (turn === 'translating') return [text.wait, text.translating, 'wait']
+  if (turn === 'free' && mode === 'press-to-talk') return [text.ready, text.micOff, 'ready']
+  return [text.talk, text.micOn, 'talk']
 }
 
 function render() {
+  updateTurn()
   const [status, hint, mood] = describe()
   const pressToTalk = state === 'active' && mode === 'press-to-talk'
   document.documentElement.lang = side
   document.body.dataset.screen = state
   document.body.dataset.mood = mood
+  setText($('icon'), ICONS[mood] ?? '')
   setText($('status'), status)
   setText($('hint'), hint)
 
@@ -186,6 +217,11 @@ function render() {
     setText(button, STRINGS.en.modes[button.dataset.mode])
     button.setAttribute('aria-pressed', button.dataset.mode === mode)
   }
+}
+
+// The bar moves with the voice, as proof that the microphone is working.
+function showLevel(level) {
+  $('meter').firstElementChild.style.transform = `scaleX(${Math.min(1, level / 5000)})`
 }
 
 // Leaves unchanged text alone, so screen readers don't repeat it.
@@ -232,7 +268,7 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('hashchange', () => location.reload())
 
-// Playback ends without an event, so the "speak / listen" status is refreshed regularly.
+// Playback ends without an event, so the turn is refreshed regularly.
 setInterval(() => state === 'active' && render(), 150)
 
 function linkManifest() {

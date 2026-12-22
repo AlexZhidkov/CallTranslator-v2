@@ -84,6 +84,8 @@ button:focus-visible {
   min-height: 45vh;
 }
 
+/* While waiting it can still be pressed, but doesn't invite it. */
+[data-mood='wait'] #main,
 #main:disabled {
   color: var(--ink);
   background: var(--mine);
@@ -116,16 +118,71 @@ button:focus-visible {
   background: var(--green-dark);
 }
 
-[data-mood='talk'] #status {
-  color: var(--green);
+/* Whose turn it is. Every state has the same height, so the buttons never move. */
+#turn {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: center;
 }
 
-[data-mood='listen'] #status {
-  color: #1a4fa8;
+body:not([data-mood='']) #turn {
+  align-content: center;
+  min-height: 10.5rem;
+  padding: 0.75rem;
+  border-radius: 1rem;
+  color: #fff;
 }
 
-[data-mood='trouble'] #status {
-  color: var(--amber);
+#icon {
+  font-size: 2.5rem;
+  line-height: 1.1;
+}
+
+#icon:empty {
+  display: none;
+}
+
+[data-mood='talk'] #turn {
+  background: var(--green);
+}
+
+[data-mood='listen'] #turn {
+  background: #1a4fa8;
+}
+
+[data-mood='wait'] #turn,
+[data-mood='trouble'] #turn {
+  background: var(--amber);
+}
+
+[data-mood='ready'] #turn {
+  background: #4a5550;
+}
+
+#meter {
+  visibility: hidden;
+  width: 80%;
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 30%);
+}
+
+body[data-mood=''] #meter {
+  display: none;
+}
+
+[data-mood='talk'] #meter {
+  visibility: visible;
+}
+
+#meter i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.1s linear;
 }
 
 #transcript {

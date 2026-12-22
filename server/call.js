@@ -3,6 +3,7 @@ import { Transcript } from './transcript.js'
 import { Translator } from './translator.js'
 
 const MODES = ['hands-free', 'press-to-talk']
+const ACTIVITIES = ['idle', 'speaking', 'listening']
 
 // One call on one line. It exists from the first side joining until it ends.
 export class Call {
@@ -15,6 +16,7 @@ export class Call {
   #speaking = { ru: false, en: false } // only matters in press-to-talk
   #phones = { ru: null, en: null }
   #holders = { ru: null, en: null } // id of the last phone on each side, even if it dropped
+  #activities = { ru: 'idle', en: 'idle' } // as each phone reports it, to show whose turn it is
   #transcripts
   #translators = {} // by the side that is speaking
   #interrupted = new Set() // speakers whose translation is not working
@@ -49,6 +51,8 @@ export class Call {
     if (this.#state === 'waiting' && this.#phones[otherSide(side)]) this.#start()
     this.#sendToBoth({ type: 'mode', mode: this.#mode })
     this.#sendState()
+    this.#setActivity(side, 'idle')
+    phone.send({ type: 'other', activity: this.#activities[otherSide(side)] })
     if (this.#interrupted.size) this.#sendTranslationStatus()
     this.#log({ event: 'side-joined', side })
   }
@@ -61,6 +65,7 @@ export class Call {
     this.#log({ event: 'side-dropped', side })
     if (this.#state === 'waiting') return this.end('other-left')
     if (this.#speaking[side]) this.#stopSpeaking(side)
+    this.#setActivity(side, 'idle')
     this.#endAfter(this.#limits.rejoinMs, 'other-left', `rejoin-${side}`)
     this.#sendState()
   }
@@ -72,6 +77,9 @@ export class Call {
         break
       case 'stop':
         this.#stopSpeaking(side)
+        break
+      case 'activity':
+        this.#setActivity(side, message.activity)
         break
       case 'mode':
         this.#setMode(side, message.mode)
@@ -137,6 +145,12 @@ export class Call {
 
   #sendTranslationStatus() {
     this.#sendToBoth({ type: 'translation', working: this.#interrupted.size === 0 })
+  }
+
+  #setActivity(side, activity) {
+    if (!ACTIVITIES.includes(activity)) return
+    this.#activities[side] = activity
+    this.#phones[otherSide(side)]?.send({ type: 'other', activity })
   }
 
   #stopSpeaking(side) {
