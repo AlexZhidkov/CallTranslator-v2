@@ -91,6 +91,46 @@ tr -d '\n' | gcloud secrets versions add lines --data-file=- --project $PROJECT
 
 A key from a Google project without billing uses the free tier, where Google may use the audio to improve its products. To move to the paid tier, enable billing for that project or change the key.
 
+## Reading the logs
+
+`gcloud projects list` shows the project ID if you've forgotten it. Times below are in your local time zone.
+
+What happened in recent calls:
+
+```bash
+export PROJECT=your-project-id
+gcloud logging read 'jsonPayload.event:*' --project $PROJECT --freshness=1d --order=asc \
+  --format='table(timestamp.date(tz=LOCAL), jsonPayload.event, jsonPayload.side, jsonPayload.speaker, jsonPayload.mode, jsonPayload.code, jsonPayload.reason)'
+```
+
+| Event | Meaning |
+|---|---|
+| `server-started` | The server started. This is normal after a quiet period or a deploy. |
+| `link-rejected` | Someone used a wrong or replaced link. |
+| `side-joined` | A side joined, or came back after a drop. |
+| `call-started` | Both sides are there. |
+| `side-dropped` | A side lost its connection. It has a minute to return. |
+| `gemini-closed` | Gemini closed a connection unexpectedly. `speaker` is the side being translated. |
+| `call-ended` | The call is over, and `reason` says why. |
+
+How long each phone stayed connected, and how many bytes it sent and received:
+
+```bash
+gcloud logging read 'httpRequest.status=101' --project $PROJECT --freshness=1d --order=asc \
+  --format='table(timestamp.date(tz=LOCAL), httpRequest.latency, httpRequest.requestSize, httpRequest.responseSize)'
+```
+
+Warnings and errors:
+
+```bash
+gcloud logging read 'resource.type="cloud_run_revision" AND severity>=WARNING' --project $PROJECT --freshness=1d --order=asc \
+  --format='table(timestamp.date(tz=LOCAL), severity, textPayload, httpRequest.status)'
+```
+
+For older calls, use a longer period, such as `--freshness=7d`. The logs don't show why a side dropped or how long translations took.
+
+The app logs no speech, transcripts or private links, but Cloud Run's full request logs include IP addresses. Don't paste them into a public issue.
+
 ## Checking the connection from Russia (optional)
 
 `npm run new-line` also prints two check links. The page sends about two minutes of call-sized data both ways and writes the result to the server log:
